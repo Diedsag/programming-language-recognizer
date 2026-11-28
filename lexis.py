@@ -16,7 +16,6 @@ class LexicalAnalyzer:
         self.buffer = ""
         self.num = -1
         self.counter = 0
-        self.opened = 0
         self.result = []
 
         TI.clear()
@@ -29,7 +28,6 @@ class LexicalAnalyzer:
         self.char = ""
         self.buffer = ""
         self.counter = 0
-        self.opened = 0
         self.result = []
 
         TI.clear()
@@ -39,12 +37,10 @@ class LexicalAnalyzer:
         if self.counter < len(self.string):
             self.char = self.string[self.counter]
             self.counter += 1
-        elif self.state == "empty":
+        elif self.state == "finish":
             self.state = "exit"
-        elif self.state == "start":
-            self.error = 1
         else:
-            self.error = 1
+            self.error = True
 
     def nill(self):
         self.buffer = ""
@@ -95,22 +91,19 @@ class LexicalAnalyzer:
                     if self.char in ' \n\t\r':
                         self.gc()
                     elif self.char == "{":
-                        self.opened += 1
                         self.out(2, 1)
                         self.state = "H"
                         self.gc()
                     else:
-                        self.error = 1
-                case "empty":
-                    if self.char == "{":
-                        self.opened += 1
-                        self.out(2, 1)
-                        self.state = "H"
+                        self.error = True
+                case "finish":
+                    if self.char in ' \n\t\r':
                         self.gc()
-                    elif self.char in ' \n\t\r':
+                    elif self.char == "/":
                         self.gc()
+                        self.state = "CF1"
                     else:
-                        self.error = 1
+                        self.error = True
                 case "H":
                     if self.char in ' \n\t\r':
                         self.gc()
@@ -130,7 +123,7 @@ class LexicalAnalyzer:
                         self.gc()
                         self.state = "N"
                     else:
-                        self.error = 1
+                        self.error = True
 
                 case "I":
                     if self.letter() or self.digit():
@@ -168,23 +161,37 @@ class LexicalAnalyzer:
                         self.gc()
                         self.state = "C2"
 
+                case "CF1":
+                    if self.char == "*":
+                        self.gc()
+                        self.state = "CF2"
+                    else:
+                        self.error = True
+
+                case "CF2":
+                    if self.char == "*":
+                        self.gc()
+                        self.state = "CF3"
+                    else:
+                        self.gc()
+
+                case "CF3":
+                    if self.char == "/":
+
+                        self.state = "finish"
+                        self.gc()
+                    else:
+                        self.gc()
+                        self.state = "CF2"
+
                 case "DELIM":
                     z = self.look("TL")
-
                     if self.char == "{":
-                        self.out(2, z + 1)
-                        self.opened += 1
+                        self.error = True
                     elif self.char == "}":
-                        if self.opened == 0:
-                            self.error = 1
-                        else:
-                            self.out(2, z + 1)
-                            self.opened -= 1
-                            if self.opened == 0:
-                                self.state = "empty"
-                                self.gc()
-                            else:
-                                self.state = "H"
+                        self.out(2, z + 1)
+                        self.state = "finish"
+                        self.gc()
                     else:
                         self.gc()
                         if z == 4:
