@@ -1,7 +1,8 @@
 import string
 
 LETTERS = string.ascii_letters
-TW = ["read", "write"]
+TW = ['if', 'else', 'for', 'to', 'step', 'next', 'while', 'readln', 'writeln', 'begin', 'end', 'integer', 'real', 'boolean', 'true', 'false', 'NE', 'EQ', 'LT', 'LE', 'GT', 'GE', 'plus', 'min', 'or', 'mult', 'div', 'and']
+TL = ['{', '}', ';', ',', ':', ':=', '(', ')', '~']
 TI = []
 TN = []
 
@@ -9,23 +10,41 @@ TN = []
 class LexicalAnalyzer:
     def __init__(self):
         self.state = ""
+        self.error = False
         self.string = ""
         self.char = ""
         self.buffer = ""
         self.num = -1
         self.counter = 0
+        self.opened = 0
         self.result = []
 
+        TI.clear()
+        TN.clear()
+
     def get_string(self, line):
-        self.state = "H"
+        self.state = "start"
+        self.error = False
         self.string = line
         self.char = ""
         self.buffer = ""
         self.counter = 0
+        self.opened = 0
+        self.result = []
+
+        TI.clear()
+        TN.clear()
 
     def gc(self):
-        self.char = self.string[self.counter]
-        self.counter += 1
+        if self.counter < len(self.string):
+            self.char = self.string[self.counter]
+            self.counter += 1
+        elif self.state == "empty":
+            self.state = "exit"
+        elif self.state == "start":
+            self.error = 1
+        else:
+            self.error = 1
 
     def nill(self):
         self.buffer = ""
@@ -47,10 +66,16 @@ class LexicalAnalyzer:
             if self.buffer in TW:
                 return TW.index(self.buffer)
             return -1
+        if arg == "TL":
+            if self.char in TL:
+                return TL.index(self.char)
+            return -1
         return ""
 
     def put(self, arg):
         if arg == "TI":
+            if self.buffer in TI:
+                return TI.index(self.buffer)
             TI.append(self.buffer)
             return len(TI) - 1
         if arg == "TN":
@@ -63,13 +88,34 @@ class LexicalAnalyzer:
 
     def scan(self):
         self.gc()
-        while self.state != "exit" and self.state != "error":
+        while self.state != "exit" and not self.error:
+            print(self.counter, self.char, self.state)
             match self.state:
-                case "H":
-                    if self.char in ' \n\t':
+                case "start":
+                    if self.char in ' \n\t\r':
                         self.gc()
-                    elif self.char == "}":
-                        self.state = "exit"
+                    elif self.char == "{":
+                        self.opened += 1
+                        self.out(2, 1)
+                        self.state = "H"
+                        self.gc()
+                    else:
+                        self.error = 1
+                case "empty":
+                    if self.char == "{":
+                        self.opened += 1
+                        self.out(2, 1)
+                        self.state = "H"
+                        self.gc()
+                    elif self.char in ' \n\t\r':
+                        self.gc()
+                    else:
+                        self.error = 1
+                case "H":
+                    if self.char in ' \n\t\r':
+                        self.gc()
+                    elif self.char in TL:
+                        self.state = "DELIM"
                     elif self.letter():
                         self.nill()
                         self.add()
@@ -78,26 +124,13 @@ class LexicalAnalyzer:
                     elif self.char == "/":
                         self.gc()
                         self.state = "C1"
-                    elif self.char in "01":
+                    elif self.digit() or self.char in "AaBbCcDdEeFf.":
                         self.nill()
                         self.add()
                         self.gc()
-                        self.state = "N2"
-                    elif self.char in "234567":
-                        self.nill()
-                        self.add()
-                        self.gc()
-                        self.state = "N8"
-                    elif self.char in "89":
-                        self.nill()
-                        self.add()
-                        self.gc()
-                        self.state = "N10"
-                    elif self.char == ".":
-                        self.nill()
-                        self.add()
-                        self.gc()
-                        self.state = "P1"
+                        self.state = "N"
+                    else:
+                        self.error = 1
 
                 case "I":
                     if self.letter() or self.digit():
@@ -107,10 +140,10 @@ class LexicalAnalyzer:
                         z = self.look("TW")
                         if z == -1:
                             z = self.put("TI")
-                            self.out(4, z)
+                            self.out(4, z + 1)
                             self.state = "H"
                         else:
-                            self.out(1, z)
+                            self.out(1, z + 1)
                             self.state = "H"
 
                 case "C1":
@@ -118,15 +151,12 @@ class LexicalAnalyzer:
                         self.gc()
                         self.state = "C2"
                     else:
-                        self.out(2, 16)
-                        self.state = "H"
+                        self.error = True
 
                 case "C2":
                     if self.char == "*":
                         self.gc()
                         self.state = "C3"
-                    elif self.char == "}":
-                        self.state = "error"
                     else:
                         self.gc()
 
@@ -138,176 +168,40 @@ class LexicalAnalyzer:
                         self.gc()
                         self.state = "C2"
 
-                case "N2":
-                    if self.char in "01":
-                        self.add()
-                        self.gc()
-                    elif self.char in "234567":
-                        self.state = "N8"
-                    elif self.char in "89":
-                        self.state = "N10"
-                    elif self.char in "AaCcFf":
-                        self.state = "N16"
-                    elif self.char in "Ee":
-                        self.add()
-                        self.gc()
-                        self.state = "E11"
-                    elif self.char in "Dd":
-                        self.add()
-                        self.gc()
-                        self.state = "D"
-                    elif self.char in "Oo":
-                        self.add()
-                        self.gc()
-                        self.state = "O"
-                    elif self.char in "Hh":
-                        self.add()
-                        self.gc()
-                        self.state = "HX"
-                    elif self.char == ".":
-                        self.add()
-                        self.gc()
-                        self.state = "P1"
-                    elif self.char in "Bb":
-                        self.add()
-                        self.gc()
-                        self.state = "B"
-                    elif self.letter():
-                        self.state = "error"
-                    else:
-                        self.state = "N10"
+                case "DELIM":
+                    z = self.look("TL")
 
-                case "N8":
-                    if self.char in "01234567":
-                        self.add()
-                        self.gc()
-                    elif self.char in "89":
-                        self.state = "N10"
-                    elif self.char in "AaBbCcFf":
-                        self.state = "N16"
-                    elif self.char in "Ee":
-                        self.add()
-                        self.gc()
-                        self.state = "E11"
-                    elif self.char in "Dd":
-                        self.add()
-                        self.gc()
-                        self.state = "D"
-                    elif self.char in "Hh":
-                        self.add()
-                        self.gc()
-                        self.state = "HX"
-                    elif self.char == ".":
-                        self.add()
-                        self.gc()
-                        self.state = "P1"
-                    elif self.char in "Oo":
-                        self.add()
-                        self.gc()
-                        self.state = "O"
-                    elif self.letter():
-                        self.state = "error"
+                    if self.char == "{":
+                        self.out(2, z + 1)
+                        self.opened += 1
+                    elif self.char == "}":
+                        if self.opened == 0:
+                            self.error = 1
+                        else:
+                            self.out(2, z + 1)
+                            self.opened -= 1
+                            if self.opened == 0:
+                                self.state = "empty"
+                                self.gc()
+                            else:
+                                self.state = "H"
                     else:
-                        self.state = "N10"
-
-                case "N10":
-                    if self.digit():
-                        self.add()
                         self.gc()
-                    elif self.char in "AaBbCcFf":
-                        self.state = "N16"
-                    elif self.char in "Ee":
-                        self.add()
-                        self.gc()
-                        self.state = "E11"
-                    elif self.char in "Hh":
-                        self.add()
-                        self.gc()
-                        self.state = "HX"
-                    elif self.char == ".":
-                        self.add()
-                        self.gc()
-                        self.state = "P1"
-                    elif self.char in "Dd":
-                        self.add()
-                        self.gc()
-                        self.state = "D"
-                    elif self.letter():
-                        self.state = "error"
-                    else:
-                        z = self.put("TN")
-                        self.out(3, z)
-                        self.state = "H"
-                case "N16":
-                    if self.digit() or self.char in "AaBbCcDdEeFf":
-                        self.add()
-                        self.gc()
-                    elif self.char in "Hh":
-                        self.add()
-                        self.gc()
-                        self.state = "HX"
-                    else:
-                        self.state = "error"
-
-                case "B":
-                    if self.digit() or self.char in "AaBbCcDdEeFf":
-                        self.add()
-                        self.gc()
-                    elif self.char in "Hh":
-                        self.add()
-                        self.gc()
-                        self.state = "HX"
-                    elif self.letter():
-                        self.state = "error"
-                    else:
-                        self.translate(2)
-                        z = self.put("TN")
-                        self.out(3, z)
+                        if z == 4:
+                            print(z, self.char)
+                            if self.char == "=":
+                                self.out(2, z + 2)
+                                self.gc()
+                            else:
+                                self.out(2, z + 1)
+                        elif z != -1:
+                            self.out(2, z + 1)
+                        else:
+                            self.error = True
                         self.state = "H"
 
-                case "O":
-                    if self.letter() or self.digit():
-                        self.state = "error"
-                    else:
-                        self.translate(8)
-                        z = self.put("TN")
-                        self.out(3, z)
-                        self.state = "H"
-
-                case "D":
-                    if self.digit() or self.char in "AaBbCcDdEeFf":
-                        self.add()
-                        self.gc()
-                    elif self.char in "Hh":
-                        self.add()
-                        self.gc()
-                        self.state = "HX"
-                    elif self.letter():
-                        self.state = "error"
-                    else:
-                        z = self.put("TN")
-                        self.out(3, z)
-                        self.state = "H"
-
-                case "HX":
-                    if self.letter() or self.digit():
-                        self.state = "error"
-                    else:
-                        self.translate(16)
-                        z = self.put("TN")
-                        self.out(3, z)
-                        self.state = "H"
-
-                case "E11":
-                    if self.digit():
-                        self.add()
-                        self.gc()
-                        self.state = "E12"
-                    elif self.char in "+-":
-                        self.add()
-                        self.gc()
-                        self.state = "ZN"
-                    elif self.char in "Hh":
-                        self.add()
-                        self.gc()
-                        self.state = "HX"
+                case "N":
+                    self.error = True
+        if self.error:
+            self.result = []
+            self.state = "error"

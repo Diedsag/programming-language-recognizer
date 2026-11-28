@@ -1,1 +1,6 @@
 input.txt
+tests
+.venv/
+__pycache__/
+*.pyc
+.idea/
