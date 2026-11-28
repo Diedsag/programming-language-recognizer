@@ -1,10 +1,11 @@
+import re
 import string
 
 LETTERS = string.ascii_letters
 TW = ['if', 'else', 'for', 'to', 'step', 'next', 'while', 'readln', 'writeln', 'begin', 'end', 'integer', 'real', 'boolean', 'true', 'false', 'NE', 'EQ', 'LT', 'LE', 'GT', 'GE', 'plus', 'min', 'or', 'mult', 'div', 'and']
 TL = ['{', '}', ';', ',', ':', ':=', '(', ')', '~']
-TI = []
 TN = []
+TI = []
 
 
 class LexicalAnalyzer:
@@ -57,6 +58,9 @@ class LexicalAnalyzer:
     def translate(self, base):
         self.num = int(self.buffer, base)
 
+    def real(self):
+        self.num = float(self.buffer)
+
     def look(self, arg):
         if arg == "TW":
             if self.buffer in TW:
@@ -66,7 +70,7 @@ class LexicalAnalyzer:
             if self.char in TL:
                 return TL.index(self.char)
             return -1
-        return ""
+        return -1
 
     def put(self, arg):
         if arg == "TI":
@@ -102,6 +106,10 @@ class LexicalAnalyzer:
                     elif self.char == "/":
                         self.gc()
                         self.state = "CF1"
+                    elif self.char == "{":
+                        self.out(2, 1)
+                        self.state = "H"
+                        self.gc()
                     else:
                         self.error = True
                 case "H":
@@ -118,9 +126,6 @@ class LexicalAnalyzer:
                         self.gc()
                         self.state = "C1"
                     elif self.digit() or self.char in "AaBbCcDdEeFf.":
-                        self.nill()
-                        self.add()
-                        self.gc()
                         self.state = "N"
                     else:
                         self.error = True
@@ -208,7 +213,59 @@ class LexicalAnalyzer:
                         self.state = "H"
 
                 case "N":
-                    self.error = True
+                    found = False
+                    real_patterns = [
+                        re.compile(r'(\d+)([Ee][+-]?)(\d+)'),
+                        re.compile(r'(\d+)?\.(\d+)(([Ee][+-]?)(\d+))?'),
+                    ]
+                    for real_pattern in real_patterns:
+                        m = real_pattern.match(self.string, self.counter - 1)
+                        if m:
+                            self.buffer = m.group()
+                            self.real()
+                            self.counter = m.end()
+                            self.gc()
+                            z = self.put("TN")
+                            self.out(3, z + 1)
+                            if self.char in " \t\r\n":
+                                self.state = "H"
+                                found = True
+                            else:
+                                self.error = True
+                            break
+                    if found:
+                        continue
+                    bases = [16, 10, 8, 2]
+                    int_patterns = [
+                        re.compile(r'([0-9A-Fa-f]+)([Hh])\b'),
+                        re.compile(r'(\d+)([Dd]?)\b'),
+                        re.compile(r'([0-7]+)([Oo])\b'),
+                        re.compile(r'([01]+)([Bb])\b'),
+                    ]
+                    for base, pattern in zip(bases, int_patterns):
+                        m = pattern.match(self.string, self.counter - 1)
+                        if m:
+                            if m.group(2):
+                                self.buffer = m.group(1)[:1]
+                            else:
+                                self.buffer = m.group(1)
+                            self.translate(base)
+                            self.counter = m.end()
+                            self.gc()
+                            z = self.put("TN")
+                            self.out(3, z + 1)
+                            if self.char in " \t\r\n":
+                                self.state = "H"
+                                found = True
+                            else:
+                                self.error = True
+                            break
+                    if not found:
+                        self.error = True
+
+
         if self.error:
             self.result = []
+            TN.clear()
+            TI.clear()
             self.state = "error"
