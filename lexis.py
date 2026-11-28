@@ -8,6 +8,14 @@ TN = []
 TI = []
 
 
+def index_typed(lst, x):
+    t = type(x)
+    for i, y in enumerate(lst):
+        if type(y) is t and y == x:
+            return i
+    return -1
+
+
 class LexicalAnalyzer:
     def __init__(self):
         self.state = ""
@@ -79,6 +87,9 @@ class LexicalAnalyzer:
             TI.append(self.buffer)
             return len(TI) - 1
         if arg == "TN":
+            ind = index_typed(TN, self.num)
+            if ind != -1:
+                return TN.index(self.num)
             TN.append(self.num)
             return len(TN) - 1
         return -1
@@ -89,7 +100,6 @@ class LexicalAnalyzer:
     def scan(self):
         self.gc()
         while self.state != "exit" and not self.error:
-            print(self.counter, self.char, self.state)
             match self.state:
                 case "start":
                     if self.char in ' \n\t\r':
@@ -98,6 +108,9 @@ class LexicalAnalyzer:
                         self.out(2, 1)
                         self.state = "H"
                         self.gc()
+                    elif self.char == "/":
+                        self.gc()
+                        self.state = "CS1"
                     else:
                         self.error = True
                 case "finish":
@@ -125,7 +138,7 @@ class LexicalAnalyzer:
                     elif self.char == "/":
                         self.gc()
                         self.state = "C1"
-                    elif self.digit() or self.char in "AaBbCcDdEeFf.":
+                    elif self.digit() or self.char == ".":
                         self.state = "N"
                     else:
                         self.error = True
@@ -189,6 +202,29 @@ class LexicalAnalyzer:
                         self.gc()
                         self.state = "CF2"
 
+                case "CS1":
+                    if self.char == "*":
+                        self.gc()
+                        self.state = "CS2"
+                    else:
+                        self.error = True
+
+                case "CS2":
+                    if self.char == "*":
+                        self.gc()
+                        self.state = "CS3"
+                    else:
+                        self.gc()
+
+                case "CS3":
+                    if self.char == "/":
+
+                        self.state = "start"
+                        self.gc()
+                    else:
+                        self.gc()
+                        self.state = "CS2"
+
                 case "DELIM":
                     z = self.look("TL")
                     if self.char == "{":
@@ -200,7 +236,6 @@ class LexicalAnalyzer:
                     else:
                         self.gc()
                         if z == 4:
-                            print(z, self.char)
                             if self.char == "=":
                                 self.out(2, z + 2)
                                 self.gc()
@@ -213,55 +248,47 @@ class LexicalAnalyzer:
                         self.state = "H"
 
                 case "N":
-                    found = False
+                    found = (None, 1)
                     real_patterns = [
                         re.compile(r'(\d+)([Ee][+-]?)(\d+)'),
                         re.compile(r'(\d+)?\.(\d+)(([Ee][+-]?)(\d+))?'),
                     ]
                     for real_pattern in real_patterns:
                         m = real_pattern.match(self.string, self.counter - 1)
-                        if m:
-                            self.buffer = m.group()
-                            self.real()
-                            self.counter = m.end()
-                            self.gc()
-                            z = self.put("TN")
-                            self.out(3, z + 1)
-                            if self.char in " \t\r\n":
-                                self.state = "H"
-                                found = True
-                            else:
-                                self.error = True
-                            break
-                    if found:
-                        continue
+                        if m and (found[0] is None or len(found[0].group()) < len(m.group())):
+                            found = (m, 1)
                     bases = [16, 10, 8, 2]
                     int_patterns = [
-                        re.compile(r'([0-9A-Fa-f]+)([Hh])\b'),
-                        re.compile(r'(\d+)([Dd]?)\b'),
-                        re.compile(r'([0-7]+)([Oo])\b'),
-                        re.compile(r'([01]+)([Bb])\b'),
+                        re.compile(r'([0-9A-Fa-f]+)([Hh])'),
+                        re.compile(r'(\d+)([Dd]?)'),
+                        re.compile(r'([0-7]+)([Oo])'),
+                        re.compile(r'([01]+)([Bb])'),
                     ]
                     for base, pattern in zip(bases, int_patterns):
                         m = pattern.match(self.string, self.counter - 1)
-                        if m:
-                            if m.group(2):
-                                self.buffer = m.group(1)[:1]
-                            else:
-                                self.buffer = m.group(1)
-                            self.translate(base)
-                            self.counter = m.end()
-                            self.gc()
-                            z = self.put("TN")
-                            self.out(3, z + 1)
-                            if self.char in " \t\r\n":
-                                self.state = "H"
-                                found = True
-                            else:
-                                self.error = True
-                            break
-                    if not found:
+                        print(f"base={base:2} pat={pattern.pattern!r:35} "
+                              f"match={m.group() if m else None!r}")
+                        if m and (found[0] is None or len(found[0].group()) < len(m.group())):
+                            found = (m, base)
+                    if found[0] is None:
                         self.error = True
+                    else:
+                        m = found[0]
+                        print(m, found[1])
+                        if found[1] == 1:
+                            self.buffer = m.group()
+                            self.real()
+                        else:
+                            self.buffer = m.group(1)
+                            self.translate(found[1])
+                        self.counter = m.end()
+                        self.gc()
+                        z = self.put("TN")
+                        self.out(3, z + 1)
+                        if self.char in "/ \t\r\n" or self.char in TL:
+                            self.state = "H"
+                        else:
+                            self.error = True
 
 
         if self.error:
