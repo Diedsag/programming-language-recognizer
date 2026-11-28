@@ -4,8 +4,6 @@ import string
 LETTERS = string.ascii_letters
 TW = ['if', 'else', 'for', 'to', 'step', 'next', 'while', 'readln', 'writeln', 'begin', 'end', 'integer', 'real', 'boolean', 'true', 'false', 'NE', 'EQ', 'LT', 'LE', 'GT', 'GE', 'plus', 'min', 'or', 'mult', 'div', 'and']
 TL = ['{', '}', ';', ',', ':', ':=', '(', ')', '~']
-TN = []
-TI = []
 
 
 def index_typed(lst, x):
@@ -23,12 +21,13 @@ class LexicalAnalyzer:
         self.string = ""
         self.char = ""
         self.buffer = ""
+        self.comment_wayback = ""
         self.num = -1
         self.counter = 0
         self.result = []
 
-        TI.clear()
-        TN.clear()
+        self.TN = []
+        self.TI = []
 
     def get_string(self, line):
         self.state = "start"
@@ -36,11 +35,12 @@ class LexicalAnalyzer:
         self.string = line
         self.char = ""
         self.buffer = ""
+        self.comment_wayback = ""
         self.counter = 0
         self.result = []
 
-        TI.clear()
-        TN.clear()
+        self.TI.clear()
+        self.TN.clear()
 
     def gc(self):
         if self.counter < len(self.string):
@@ -82,16 +82,16 @@ class LexicalAnalyzer:
 
     def put(self, arg):
         if arg == "TI":
-            if self.buffer in TI:
-                return TI.index(self.buffer)
-            TI.append(self.buffer)
-            return len(TI) - 1
+            if self.buffer in self.TI:
+                return self.TI.index(self.buffer)
+            self.TI.append(self.buffer)
+            return len(self.TI) - 1
         if arg == "TN":
-            ind = index_typed(TN, self.num)
+            ind = index_typed(self.TN, self.num)
             if ind != -1:
-                return TN.index(self.num)
-            TN.append(self.num)
-            return len(TN) - 1
+                return ind
+            self.TN.append(self.num)
+            return len(self.TN) - 1
         return -1
 
     def out(self, n1, n2):
@@ -110,7 +110,8 @@ class LexicalAnalyzer:
                         self.gc()
                     elif self.char == "/":
                         self.gc()
-                        self.state = "CS1"
+                        self.comment_wayback = "start"
+                        self.state = "C1"
                     else:
                         self.error = True
                 case "finish":
@@ -118,7 +119,8 @@ class LexicalAnalyzer:
                         self.gc()
                     elif self.char == "/":
                         self.gc()
-                        self.state = "CF1"
+                        self.comment_wayback = "finish"
+                        self.state = "C1"
                     elif self.char == "{":
                         self.out(2, 1)
                         self.state = "H"
@@ -137,6 +139,7 @@ class LexicalAnalyzer:
                         self.state = "I"
                     elif self.char == "/":
                         self.gc()
+                        self.comment_wayback = "H"
                         self.state = "C1"
                     elif self.digit() or self.char == ".":
                         self.state = "N"
@@ -173,57 +176,11 @@ class LexicalAnalyzer:
 
                 case "C3":
                     if self.char == "/":
+                        self.state = self.comment_wayback
                         self.gc()
-                        self.state = "H"
                     else:
-                        self.gc()
                         self.state = "C2"
-
-                case "CF1":
-                    if self.char == "*":
                         self.gc()
-                        self.state = "CF2"
-                    else:
-                        self.error = True
-
-                case "CF2":
-                    if self.char == "*":
-                        self.gc()
-                        self.state = "CF3"
-                    else:
-                        self.gc()
-
-                case "CF3":
-                    if self.char == "/":
-
-                        self.state = "finish"
-                        self.gc()
-                    else:
-                        self.gc()
-                        self.state = "CF2"
-
-                case "CS1":
-                    if self.char == "*":
-                        self.gc()
-                        self.state = "CS2"
-                    else:
-                        self.error = True
-
-                case "CS2":
-                    if self.char == "*":
-                        self.gc()
-                        self.state = "CS3"
-                    else:
-                        self.gc()
-
-                case "CS3":
-                    if self.char == "/":
-
-                        self.state = "start"
-                        self.gc()
-                    else:
-                        self.gc()
-                        self.state = "CS2"
 
                 case "DELIM":
                     z = self.look("TL")
@@ -266,15 +223,12 @@ class LexicalAnalyzer:
                     ]
                     for base, pattern in zip(bases, int_patterns):
                         m = pattern.match(self.string, self.counter - 1)
-                        print(f"base={base:2} pat={pattern.pattern!r:35} "
-                              f"match={m.group() if m else None!r}")
                         if m and (found[0] is None or len(found[0].group()) < len(m.group())):
                             found = (m, base)
                     if found[0] is None:
                         self.error = True
                     else:
                         m = found[0]
-                        print(m, found[1])
                         if found[1] == 1:
                             self.buffer = m.group()
                             self.real()
@@ -293,6 +247,6 @@ class LexicalAnalyzer:
 
         if self.error:
             self.result = []
-            TN.clear()
-            TI.clear()
+            self.TN.clear()
+            self.TI.clear()
             self.state = "error"
