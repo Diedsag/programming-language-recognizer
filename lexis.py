@@ -121,10 +121,6 @@ class LexicalAnalyzer:
                         self.gc()
                         self.comment_wayback = "finish"
                         self.state = "C1"
-                    elif self.char == "{":
-                        self.out(2, 1)
-                        self.state = "H"
-                        self.gc()
                     else:
                         self.error = True
                 case "H":

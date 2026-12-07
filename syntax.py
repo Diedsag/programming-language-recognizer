@@ -1,4 +1,10 @@
+# syntax.py
 from lexis import LexicalAnalyzer, TW, TL
+
+
+class SyntaxException(Exception):
+    pass
+
 
 class SyntaxAnalyzer:
     def __init__(self):
@@ -6,29 +12,27 @@ class SyntaxAnalyzer:
         self.lexemes = []
         self.counter = 0
         self.lex = (-1, -1)
-        self.error = ""
 
     def parse(self, text):
-        self.error = ""
         self.L_A.get_string(text)
         self.L_A.scan()
         if self.L_A.error:
-            self.err_proc("Lexic error")
+            print("Lexic error")
             return False
         self.lexemes = self.L_A.result
-        print(self.lexemes)
         self.counter = 0
-        self.program()
-        return not self.error
+        try:
+            self.program()
+        except SyntaxException:
+            return False
+        return True
 
     def gl(self):
         if self.counter < len(self.lexemes):
-            print(self.lex)
             self.lex = self.lexemes[self.counter]
-            print(self.lex)
             self.counter += 1
         else:
-            self.err_proc("Lexemes ended")
+            self.err_proc("Unexpected end of input")
 
     def EQ(self, check_lex):
         if check_lex in TW:
@@ -49,24 +53,25 @@ class SyntaxAnalyzer:
 
     def err_proc(self, error):
         print(f"Err: {error}")
-        self.error = f"Error: {error}"
+        raise SyntaxException(error)
 
     def program(self):
         self.gl()
         if self.EQ("{"):
             self.gl()
             self.body()
-            print(f"1: {self.lex}")
-            while self.EQ(";"):
-                self.gl()
-                if self.counter == len(self.lexemes):
-                    break
+            if not self.EQ(";"):
+                self.err_proc("Program: expected ';'")
+            self.gl()
+            while not self.EQ("}"):
                 self.body()
-            print(f"Вышли с {self.lex} под номером {self.counter}")
-            if not self.EQ("}"):
-                self.err_proc(3)
+                if not self.EQ(";"):
+                    self.err_proc("Program: expected ';'")
+                self.gl()
+            if self.counter < len(self.lexemes):
+                self.err_proc("Program: unexpected tokens after '}'")
         else:
-            self.err_proc(2)
+            self.err_proc("Program: expected '{'")
 
     def body(self):
         if self.ID():
@@ -75,7 +80,7 @@ class SyntaxAnalyzer:
                 or self.EQ("for") or self.EQ("readln") or self.EQ("writeln"):
             self.OPER()
         else:
-            self.err_proc("! or empty")
+            self.err_proc("Body: expected operator or description")
 
     def ID_CHECK(self):
         self.gl()
@@ -88,18 +93,18 @@ class SyntaxAnalyzer:
             while self.EQ(","):
                 self.gl()
                 if not self.ID():
-                    self.err_proc("!")
+                    self.err_proc("Description: expected identifier after ','")
                 self.gl()
 
             if not self.EQ(":"):
-                self.err_proc("!")
+                self.err_proc("Description: expected ':'")
             self.gl()
 
             if not (self.EQ("integer") or self.EQ("real") or self.EQ("boolean")):
-                self.err_proc("!")
+                self.err_proc("Description: expected type (integer, real, boolean)")
             self.gl()
         else:
-            self.err_proc("!")
+            self.err_proc("ID_CHECK: expected ':=' or ':'")
 
     def REL(self):
         if self.EQ("NE") or self.EQ("EQ") or self.EQ("LT") or self.EQ("LE") or self.EQ("GT") or self.EQ("GE"):
@@ -141,7 +146,7 @@ class SyntaxAnalyzer:
             self.gl()
             self.OUT()
         else:
-            self.err_proc("!")
+            self.err_proc("Operator: unexpected token")
 
     def COMP(self):
         self.OPER()
@@ -149,7 +154,7 @@ class SyntaxAnalyzer:
             self.gl()
             self.OPER()
         if not self.EQ("end"):
-            self.err_proc("!")
+            self.err_proc("Compound: expected 'end'")
         self.gl()
 
     def COND(self):
@@ -163,14 +168,12 @@ class SyntaxAnalyzer:
                     self.gl()
                     self.OPER()
             else:
-                self.err_proc("!")
+                self.err_proc("Conditional: expected ')'")
         else:
-            self.err_proc("!")
+            self.err_proc("Conditional: expected '('")
 
     def FOR(self):
-        print("Дошли до for")
         self.ASSIGN()
-        print(f"После assign: {self.lex}")
         if self.EQ("to"):
             self.gl()
             self.EXPR()
@@ -181,9 +184,9 @@ class SyntaxAnalyzer:
             if self.EQ("next"):
                 self.gl()
             else:
-                self.err_proc("!")
+                self.err_proc("For: expected 'next'")
         else:
-            self.err_proc("!")
+            self.err_proc("For: expected 'to'")
 
     def WHILE(self):
         if self.EQ("("):
@@ -193,9 +196,9 @@ class SyntaxAnalyzer:
                 self.gl()
                 self.OPER()
             else:
-                self.err_proc("!")
+                self.err_proc("While: expected ')'")
         else:
-            self.err_proc("!")
+            self.err_proc("While: expected '('")
 
     def INP(self):
         if self.ID():
@@ -203,10 +206,10 @@ class SyntaxAnalyzer:
             while self.EQ(","):
                 self.gl()
                 if not self.ID():
-                    self.err_proc("!")
+                    self.err_proc("Input: expected identifier after ','")
                 self.gl()
         else:
-            self.err_proc("!")
+            self.err_proc("Input: expected identifier")
 
     def OUT(self):
         self.EXPR()
@@ -221,9 +224,9 @@ class SyntaxAnalyzer:
                 self.gl()
                 self.EXPR()
             else:
-                self.err_proc("!")
+                self.err_proc("Assign: expected ':='")
         else:
-            self.err_proc("!")
+            self.err_proc("Assign: expected identifier")
 
     def EXPR(self):
         self.OPERAND()
@@ -243,7 +246,6 @@ class SyntaxAnalyzer:
 
     def FACT(self):
         if self.ID() or self.NUM() or self.EQ("true") or self.EQ("false"):
-            print("Нашли множитель")
             self.gl()
         elif self.EQ("~"):
             self.gl()
@@ -252,7 +254,7 @@ class SyntaxAnalyzer:
             self.gl()
             self.EXPR()
             if not self.EQ(")"):
-                self.err_proc("!")
+                self.err_proc("Factor: expected ')'")
             self.gl()
         else:
-            self.err_proc("!")
+            self.err_proc("Factor: expected identifier, number, boolean, '~' or '('")
